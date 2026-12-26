@@ -235,14 +235,6 @@ body{margin:0}
           <button class="chip" data-t="syn" aria-pressed="false">にた意味</button>
         </div>
       </div>
-      <div>
-        <div class="lab">出し方</div>
-        <div class="chips" id="sChips">
-          <button class="chip" data-s="auto" aria-pressed="true">おまかせ（ふくしゅう＋新しい言葉）</button>
-          <button class="chip" data-s="review" aria-pressed="false">ふくしゅうだけ</button>
-          <button class="chip" data-s="new" aria-pressed="false">新しい言葉だけ</button>
-        </div>
-      </div>
       <div id="bookBox" hidden>
         <div class="lab">新しい言葉のページ</div>
         <div class="range">
@@ -284,7 +276,7 @@ body{margin:0}
       <h2 id="progressTitle"></h2>
       <div class="kpis">
         <div class="kpi"><b id="kSeen">0</b><span>取り組んだ語 / <span id="kTotal"></span></span></div>
-        <div class="kpi"><b id="kMaster">0</b><span>定着（３セット連続で正解）</span></div>
+        <div class="kpi"><b id="kMaster">0</b><span>定着（連続正解で３段階以上）</span></div>
         <div class="kpi"><b id="kWeak">0</b><span>復習待ち（今日が期限）</span></div>
         <div class="kpi"><b id="kStreak">0</b><span>連続学習日数（両コース）</span></div>
       </div>
@@ -329,7 +321,7 @@ body{margin:0}
 
     <div class="panel">
       <h2>最近のセット（両コース）</h2>
-      <p class="note" style="margin:0 0 8px">１セット20問の正解数を表示します。同じ言葉の定着は１セットで１段階まで進みます。</p>
+      <p class="note" style="margin:0 0 8px">１セット20問の正解数を表示します。定着は１セット１段階まで進みます。復習日前の正解では進みません。</p>
       <div class="tblwrap"><table class="tbl" id="sessTbl"></table></div>
     </div>
   </section>
@@ -941,7 +933,7 @@ const isNew = w => !W(w);
 const baseLevel=()=>BASIC.filter(w=>w.lv===lv);
 const selection=()=>basic?baseLevel().filter(w=>!group||w.group===group):WORDS;
 const SET_SIZE=20;
-const S={t:'mix',s:'auto'};
+const S={t:'mix'};
 const settings=[{...S},{...S}];
 function saveCourse(){
   try { localStorage.setItem(prefKey,JSON.stringify({course:basic?'basic':'advanced',lv,group})); } catch {}
@@ -955,7 +947,7 @@ function drawHome(){
   drawCourses(basic);
   $('basicBox').hidden=!basic;
   $('bookBox').hidden=$('typeBox').hidden=basic;
-  for(const [id,attr,val] of [['levels','lv',lv],['sChips','s',S.s],['tChips','t',S.t]]){
+  for(const [id,attr,val] of [['levels','lv',lv],['tChips','t',S.t]]){
     for(const b of $(id).children)b.setAttribute('aria-pressed',String(val)===b.dataset[attr]);
   }
   if(!basic)return;
@@ -980,16 +972,16 @@ $('baseBtn').onclick=()=>course(true);
 $('advBtn').onclick=()=>course(false);
 $('levels').onclick=e=>{
   const b=e.target.closest('button');if(!b)return;
-  lv=Number(b.dataset.lv);group=0;S.s='auto';saveCourse();refreshHome();
+  lv=Number(b.dataset.lv);group=0;saveCourse();refreshHome();
 };
-$('theme').onchange=()=>{group=Number($('theme').value);S.s='auto';saveCourse();refreshHome();};
+$('theme').onchange=()=>{group=Number($('theme').value);saveCourse();refreshHome();};
 function bindChips(id,key,attr){
   $(id).addEventListener('click',e=>{
     const b=e.target.closest('.chip');if(!b)return;
     S[key]=b.dataset[attr];refreshHome();
   });
 }
-bindChips('tChips','t','t');bindChips('sChips','s','s');
+bindChips('tChips','t','t');
 ['pFrom','pTo'].forEach(id=>$(id).addEventListener('input',refreshHome));
 const pageRange=()=>{const a=+$('pFrom').value||2,b=+$('pTo').value||247;return [Math.min(a,b),Math.max(a,b)];};
 function dueList(pool=selection()){
@@ -1001,10 +993,12 @@ function candidates(){
   const due=dueList(pool);
   const fresh=pool.filter(w=>isNew(w)&&(basic||w.p>=lo&&w.p<=hi));
   const n=SET_SIZE;
-  const r=S.s==='new'?0:S.s==='review'?Math.min(due.length,n):
-    Math.min(due.length,Math.max(Math.ceil(n*.6),n-fresh.length));
-  const f=S.s==='review'?0:Math.min(fresh.length,n-r);
-  return {pool,due,fresh,r,f};
+  const r=Math.min(due.length,Math.max(Math.ceil(n*.6),n-fresh.length));
+  const f=Math.min(fresh.length,n-r);
+  // 少数の語ばかり繰り返さないよう、足りない分は範囲内の既習語から補う。
+  const extra=r+f>0 && r+f<n ? pool.filter(w=>!isNew(w)&&!isDue(w)&&(basic||w.p>=lo&&w.p<=hi))
+    .sort((a,b)=>String(W(a).due).localeCompare(String(W(b).due))).slice(0,n-r-f) : [];
+  return {pool,due,fresh,r,f,extra};
 }
 function pickSpread(ws, n) {
   if (ws.length <= n) return shuffle(ws);
@@ -1016,25 +1010,26 @@ function pickSpread(ws, n) {
   return out;
 }
 function buildSet(){
-  const {due,fresh,r,f}=candidates();
+  const {due,fresh,r,f,extra}=candidates();
   const add=basic?fresh.slice(0,f):pickSpread(fresh,f);
-  return shuffle(due.slice(0,r).concat(add));
+  return shuffle(due.slice(0,r).concat(add,extra));
 }
 function refreshHome(){
   drawHome();
   const td=state.days[dayKey(TODAY())];
   $('tdDone').textContent=td?td.n:0;
-  const {pool,due,fresh,r,f}=candidates();
+  const {pool,due,fresh,r,f,extra}=candidates();
   $('tdDue').textContent=due.length;
   $('tdMaster').textContent=pool.filter(w=>W(w)&&W(w).b>=MASTER).length;
   $('rangeCount').textContent='まだ出ていない言葉 '+fresh.length+'語';
-  const note=!pool.length?'はんいを変えてみよう':S.s==='review'?'今のふくしゅうはおわり！':
-    basic?(group?'ほかのテーマをえらぼう':lv<3?'次のレベルにもチャレンジ！':'また明日ふくしゅうしよう'):'ほかのページや出し方をえらぼう';
+  const note=!pool.length?'はんいを変えてみよう':
+    basic?(group?'ほかのテーマをえらぼう':lv<3?'次のレベルにもチャレンジ！':'また明日ふくしゅうしよう'):'ほかのページをえらぼう';
   $('start').disabled=!(r+f);
-  const counts=[r?'ふくしゅう '+r+'語':'',f?'新しい言葉 '+f+'語':''].filter(Boolean);
-  if(r+f && r+f<SET_SIZE)counts.push('くり返し '+(SET_SIZE-r-f)+'問');
+  const reviews=r+extra.length;
+  const counts=[reviews?'ふくしゅう '+reviews+'語':'',f?'新しい言葉 '+f+'語':''].filter(Boolean);
+  if(reviews+f && reviews+f<SET_SIZE)counts.push('くり返し '+(SET_SIZE-reviews-f)+'問');
   $('startNote').textContent=r+f?counts.join(' ・ '):note;
-  $('focusNote').textContent='１セット '+SET_SIZE+'問 ・ 全問４たく'+(basic?'　はじめての言葉は、意味とれい文を見よう。':'');
+  $('focusNote').textContent='おまかせ ・ １セット '+SET_SIZE+'問 ・ 全問４たく'+(basic?'　はじめての言葉は、意味とれい文を見よう。':'');
 }
 // 同じレベルの選択肢候補を、意味の重なりを避けて５語ずつまとめる。
 const choiceSets = [
@@ -1195,7 +1190,7 @@ function start() {
       const last=previous.get(w), repeat=!!last;
       const reverse=repeat ? last.t==='mean' : !isNew(w)&&W(w).b%2===1;
       const q=basic ? makeBasic(w,reverse) : makeQ(w,S.t,last?.t);
-      Q.push({...q,review:repeat||!isNew(w),repeat});
+      Q.push({...q,review:repeat||!isNew(w),repeat,early:!isNew(w)&&!isDue(w)});
       previous.set(w,q);
       if(Q.length===SET_SIZE)break;
     }
@@ -1235,10 +1230,10 @@ function record(q, ok) {
   const op={kind:'ans',at:stamp(),day:dk,w:k,p:w.p,t:q.t,ok,retry:false};
   const s={b:0,due:dk,n:0,ok:0,miss:0,...(state.words[k]||{})};
   s.n++; s.last=op.at;
-  // 全20問を得点に含める。同じセットでの再出題は定着段階を余分に進めない。
+  // 全20問を得点に含める。同一セットでの再出題や復習日前の正解では定着段階を進めない。
   if(ok){
     s.ok++;
-    if(!q.repeat){
+    if(!q.repeat && !q.early){
       s.b=Math.min(s.b+1,INTERVAL.length-1);
       s.due=dayKey(t+INTERVAL[s.b]);
     }
@@ -1309,7 +1304,7 @@ function renderParent(){
   $('basicStats').hidden=!parentBasic;
   $('bookStats').hidden=parentBasic;
   if(parentBasic){
-    $('basicStats').innerHTML='<h2>レベル・テーマ別の進み具合</h2><div class="note">レベルを開くと、取り組んだ語と出題された３セットで続けて正解した語を確認できます。</div>'+
+    $('basicStats').innerHTML='<h2>レベル・テーマ別の進み具合</h2><div class="note">レベルを開くと、取り組んだ語と定着した語を確認できます。</div>'+
     [1,2,3].map(n=>{
       const list=pool.filter(w=>w.lv===n);
       const stats=arr=>arr.filter(w=>!!W(w)).length+'/'+arr.length+'語 ・ 定着 '+arr.filter(w=>level(W(w))===3).length+'語';
