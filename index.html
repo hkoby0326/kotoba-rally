@@ -226,15 +226,6 @@ body{margin:0}
     <div class="note" id="focusNote" style="margin-top:12px"></div><button class="go" id="start">サーブ！（スタート）<small id="startNote"></small></button>
 
     <div class="panel row">
-      <div>
-        <div class="lab">問題の数</div>
-        <div class="chips" id="nChips">
-          <button class="chip" data-n="5" aria-pressed="true">5問</button>
-          <button class="chip" data-n="10" aria-pressed="false">10問</button>
-          <button class="chip" data-n="20" aria-pressed="false">20問</button>
-          <button class="chip" data-n="30" aria-pressed="false">30問</button>
-        </div>
-      </div>
       <div id="typeBox" hidden>
         <div class="lab">問題のしゅるい</div>
         <div class="chips" id="tChips">
@@ -293,7 +284,7 @@ body{margin:0}
       <h2 id="progressTitle"></h2>
       <div class="kpis">
         <div class="kpi"><b id="kSeen">0</b><span>取り組んだ語 / <span id="kTotal"></span></span></div>
-        <div class="kpi"><b id="kMaster">0</b><span>定着（3回以上連続で正解）</span></div>
+        <div class="kpi"><b id="kMaster">0</b><span>定着（３セット連続で正解）</span></div>
         <div class="kpi"><b id="kWeak">0</b><span>復習待ち（今日が期限）</span></div>
         <div class="kpi"><b id="kStreak">0</b><span>連続学習日数（両コース）</span></div>
       </div>
@@ -338,7 +329,7 @@ body{margin:0}
 
     <div class="panel">
       <h2>最近のセット（両コース）</h2>
-      <p class="note" style="margin:0 0 8px">初回の回答を集計します。セット内の解き直しは得点に含めません。</p>
+      <p class="note" style="margin:0 0 8px">１セット20問の正解数を表示します。同じ言葉の定着は１セットで１段階まで進みます。</p>
       <div class="tblwrap"><table class="tbl" id="sessTbl"></table></div>
     </div>
   </section>
@@ -352,7 +343,7 @@ const esc = s => String(s).replace(/[&<>"]/g, c => ({'&':'&amp;','<':'&lt;','>':
 const RB = /\{([^{}|]+)\|([^{}]+)\}/g;
 const rb = s => esc(s).replace(RB, '<ruby>$1<rt>$2</rt></ruby>');       // show with furigana
 const plain = s => String(s).replace(RB, '$1');                          // strip furigana
-// 基礎編の固定ID・レベル・テーマ番号・分野・テーマ名・表記・読み・用例・意味・対になる選択肢のID
+// 基礎編の固定ID・レベル・テーマ番号・分野・テーマ名・表記・読み・用例・意味・旧版の選択肢ID（互換用）
 const BASIC_ROWS = [
 [1,1,1,"基礎の確認","楽しみと驚き","楽しみ","たのしみ","遠足が楽しみ","これからのことを思ってうれしくなる気もち",6],
 [2,1,1,"基礎の確認","楽しみと驚き","わくわくする","わくわくする","新しいラケットにわくわくする","たのしいことをまって、むねがはずむ",7],
@@ -856,9 +847,9 @@ const BASIC_ROWS = [
 [500,3,50,"社会","くらしの移り変わり","インタビュー","いんたびゅー","町の人にインタビューする","相手に質問して、考えや体験を聞くこと",499]
 ];
 // Each course has its own history. Keep original strings as the advanced keys.
-const BASIC = BASIC_ROWS.map(([id,lv,group,subject,theme,label,reading,example,m,other])=>{
+const BASIC = BASIC_ROWS.map(([id,lv,group,subject,theme,label,reading,example,m])=>{
   const w = label===reading ? label : '{'+label+'|'+reading+'}';
-  return {id,lv,group,subject,theme,w,reading,m,other,a:w,s:example.replace(label,'＿＿'),
+  return {id,lv,group,subject,theme,w,reading,m,a:w,s:example.replace(label,'＿＿'),
     p:'基礎'+padGroup(group), key:'基礎'+String(id).padStart(3,'0')+'・'+label};
 });
 function padGroup(g){ return String(g).padStart(2,'0'); }
@@ -949,8 +940,9 @@ const isDue = w => { const s = W(w); return s && s.due <= dayKey(TODAY()); };
 const isNew = w => !W(w);
 const baseLevel=()=>BASIC.filter(w=>w.lv===lv);
 const selection=()=>basic?baseLevel().filter(w=>!group||w.group===group):WORDS;
-const S={n:basic?5:10,t:'mix',s:'auto'};
-const settings=[{n:10,t:'mix',s:'auto'},{n:5,t:'mix',s:'auto'}];
+const SET_SIZE=20;
+const S={t:'mix',s:'auto'};
+const settings=[{...S},{...S}];
 function saveCourse(){
   try { localStorage.setItem(prefKey,JSON.stringify({course:basic?'basic':'advanced',lv,group})); } catch {}
 }
@@ -963,7 +955,7 @@ function drawHome(){
   drawCourses(basic);
   $('basicBox').hidden=!basic;
   $('bookBox').hidden=$('typeBox').hidden=basic;
-  for(const [id,attr,val] of [['levels','lv',lv],['nChips','n',S.n],['sChips','s',S.s],['tChips','t',S.t]]){
+  for(const [id,attr,val] of [['levels','lv',lv],['sChips','s',S.s],['tChips','t',S.t]]){
     for(const b of $(id).children)b.setAttribute('aria-pressed',String(val)===b.dataset[attr]);
   }
   if(!basic)return;
@@ -994,10 +986,10 @@ $('theme').onchange=()=>{group=Number($('theme').value);S.s='auto';saveCourse();
 function bindChips(id,key,attr){
   $(id).addEventListener('click',e=>{
     const b=e.target.closest('.chip');if(!b)return;
-    S[key]=attr==='n'?Number(b.dataset[attr]):b.dataset[attr];refreshHome();
+    S[key]=b.dataset[attr];refreshHome();
   });
 }
-bindChips('nChips','n','n');bindChips('tChips','t','t');bindChips('sChips','s','s');
+bindChips('tChips','t','t');bindChips('sChips','s','s');
 ['pFrom','pTo'].forEach(id=>$(id).addEventListener('input',refreshHome));
 const pageRange=()=>{const a=+$('pFrom').value||2,b=+$('pTo').value||247;return [Math.min(a,b),Math.max(a,b)];};
 function dueList(pool=selection()){
@@ -1008,7 +1000,7 @@ function candidates(){
   const [lo,hi]=pageRange();
   const due=dueList(pool);
   const fresh=pool.filter(w=>isNew(w)&&(basic||w.p>=lo&&w.p<=hi));
-  const n=S.n;
+  const n=SET_SIZE;
   const r=S.s==='new'?0:S.s==='review'?Math.min(due.length,n):
     Math.min(due.length,Math.max(Math.ceil(n*.6),n-fresh.length));
   const f=S.s==='review'?0:Math.min(fresh.length,n-r);
@@ -1039,18 +1031,128 @@ function refreshHome(){
   const note=!pool.length?'はんいを変えてみよう':S.s==='review'?'今のふくしゅうはおわり！':
     basic?(group?'ほかのテーマをえらぼう':lv<3?'次のレベルにもチャレンジ！':'また明日ふくしゅうしよう'):'ほかのページや出し方をえらぼう';
   $('start').disabled=!(r+f);
-  $('startNote').textContent=r+f?[(basic?'２たく':'４たく'),r?'ふくしゅう '+r+'問':'',f?'新しい言葉 '+f+'問':''].filter(Boolean).join(' ・ '):note;
-  $('focusNote').textContent=basic?'最初に意味とれい文を見よう。２つからえらべるよ。':'本のページや、問題のしゅるいをえらべるよ。';
+  const counts=[r?'ふくしゅう '+r+'語':'',f?'新しい言葉 '+f+'語':''].filter(Boolean);
+  if(r+f && r+f<SET_SIZE)counts.push('くり返し '+(SET_SIZE-r-f)+'問');
+  $('startNote').textContent=r+f?counts.join(' ・ '):note;
+  $('focusNote').textContent='１セット '+SET_SIZE+'問 ・ 全問４たく'+(basic?'　はじめての言葉は、意味とれい文を見よう。':'');
+}
+// 同じレベルの選択肢候補を、意味の重なりを避けて５語ずつまとめる。
+const choiceSets = [
+  [1,8,11,18,20],
+  [2,6,12,19,21],
+  [3,7,13,17,26],
+  [4,5,15,16,28],
+  [9,14,22,27,10],
+  [23,24,25,29,45],
+  [31,34,36,38,43],
+  [32,35,37,39,46],
+  [33,40,41,44,47],
+  [42,48,49,50,59],
+  [51,52,54,56,58],
+  [53,55,57,60,70],
+  [61,62,64,65,73],
+  [63,66,67,68,71],
+  [69,72,74,77,79],
+  [75,76,78,80,88],
+  [81,82,85,86,89],
+  [83,84,87,90,95],
+  [91,92,93,94,96],
+  [30,97,98,99,100],
+  [101,105,111,114,117],
+  [102,108,113,116,120],
+  [103,107,112,118,119],
+  [104,106,109,110,115],
+  [121,125,128,129,134],
+  [122,124,126,130,136],
+  [123,127,131,138,140],
+  [132,133,135,137,139],
+  [141,144,145,147,150],
+  [142,143,146,148,149],
+  [151,154,160,171,178],
+  [152,155,172,174,180],
+  [153,156,170,175,167],
+  [157,161,168,176,179],
+  [158,163,165,177,173],
+  [159,162,164,166,169],
+  [181,194,189,198,190],
+  [182,186,192,191,188],
+  [183,187,193,196,199],
+  [184,200,197,185,195],
+  [201,206,219,215,217],
+  [202,207,211,213,218],
+  [203,204,210,214,216],
+  [205,209,212,208,220],
+  [221,223,226,227,228],
+  [222,224,225,229,230],
+  [231,234,236,237,240],
+  [232,233,235,238,239],
+  [241,243,244,249,250],
+  [242,245,247,248,251],
+  [246,252,254,255,257],
+  [253,256,258,259,260],
+  [261,262,264,265,268],
+  [263,266,267,269,270],
+  [271,272,275,276,278],
+  [273,274,277,279,280],
+  [281,283,285,287,289],
+  [282,284,286,288,290],
+  [291,292,294,295,300],
+  [293,296,297,298,299],
+  [301,305,306,307,309],
+  [302,303,304,308,310],
+  [311,313,314,316,318],
+  [312,315,317,319,320],
+  [321,324,325,326,330],
+  [322,323,327,328,329],
+  [331,332,334,335,339],
+  [333,336,337,338,340],
+  [341,342,343,345,350],
+  [359,346,347,348,349],
+  [351,354,355,357,360],
+  [352,353,356,358,344],
+  [361,362,363,364,368],
+  [365,366,367,369,370],
+  [371,374,376,378,380],
+  [372,373,375,377,379],
+  [381,382,384,385,386],
+  [383,387,388,389,390],
+  [391,393,394,395,396],
+  [392,397,398,399,400],
+  [401,402,403,405,408],
+  [404,406,407,409,410],
+  [411,412,413,414,415],
+  [416,417,418,419,420],
+  [421,422,423,426,429],
+  [424,425,427,428,430],
+  [431,432,433,434,435],
+  [436,437,438,439,440],
+  [441,442,443,445,447],
+  [444,446,448,449,450],
+  [451,452,453,454,456],
+  [455,457,458,459,460],
+  [461,462,463,465,466],
+  [464,467,468,469,470],
+  [471,472,473,474,478],
+  [475,476,477,479,480],
+  [481,482,485,486,483],
+  [487,484,488,489,490],
+  [491,492,493,494,495],
+  [496,497,498,499,500]
+];
+const alternatives=new Map();
+for(const ids of choiceSets){
+  for(const id of ids)alternatives.set(id,ids.filter(x=>x!==id).map(x=>byID.get(x)));
 }
 function makeBasic(w,reverse=false){
-  const field=reverse?'w':'m', other=byID.get(w.other);
-  return {w,t:reverse?'word':'mean',ans:w[field],opts:shuffle([w[field],other[field]])};
+  const field=reverse?'w':'m';
+  const wrong=shuffle(alternatives.get(w.id)).slice(0,3).map(x=>x[field]);
+  return {w,t:reverse?'word':'mean',ans:w[field],opts:shuffle([w[field],...wrong])};
 }
 function study(q){
   const w=q.w;
   $('qcard').innerHTML='<div class="qtop"><span class="qtype">はじめての言葉</span><span class="note">'+bookLabel(w)+'</span></div>'+
     '<div class="qword">'+rb(w.w)+'</div><div class="study"><small>意味</small>'+rb(w.m)+'</div>'+
-    '<div class="study"><small>れい文</small>'+exampleHTML(w)+'</div><button id="ready" class="next">おぼえたかな？　２たくにチャレンジ</button>';
+    '<div class="study"><small>れい文</small>'+exampleHTML(w)+'</div><button id="ready" class="next">おぼえたかな？　４たくにチャレンジ</button>';
   $('ready').onclick=()=>{q.studied=true;render();};
 }
 function renderBasic(q){
@@ -1058,11 +1160,11 @@ function renderBasic(q){
   const w=q.w, reverse=q.t==='word';
   const hint='<div class="study" id="hint" '+(q.retry?'':'hidden')+'><small>ヒント ・ れい文</small>'+
     (reverse?rb(w.s).replace('＿＿','（ ？ ）'):exampleHTML(w))+'</div>';
-  $('qcard').innerHTML='<div class="qtop"><span class="qtype">'+(q.retry?'もういちど':q.review?'ふくしゅう':'２たく')+'</span><span class="note">'+bookLabel(w)+'</span></div>'+
-    (reverse?'<div class="qsen">'+rb(w.m)+'</div><div class="qask">この意味の言葉はどっち？</div>':
+  $('qcard').innerHTML='<div class="qtop"><span class="qtype">'+(q.retry?'もういちど':q.review?'ふくしゅう':'４たく')+'</span><span class="note">'+bookLabel(w)+'</span></div>'+
+    (reverse?'<div class="qsen">'+rb(w.m)+'</div><div class="qask">この意味の言葉はどれ？</div>':
     '<div class="qword">'+rb(w.w)+'</div><div class="qask">どんな意味かな？</div>')+
     (q.retry?'':'<button id="hintBtn" class="link">ヒントを見る</button>')+hint+
-    '<div class="choices">'+q.opts.map((o,i)=>'<button class="ch" data-i="'+i+'"><span class="k">'+KANA[i]+'</span><span>'+rb(o)+'</span></button>').join('')+'</div><div id="fb"></div>';
+    '<div class="choices'+(reverse?' two':'')+'">'+q.opts.map((o,i)=>'<button class="ch" data-i="'+i+'"><span class="k">'+KANA[i]+'</span><span>'+rb(o)+'</span></button>').join('')+'</div><div id="fb"></div>';
   if(!q.retry)$('hintBtn').onclick=()=>{$('hint').hidden=false;$('hintBtn').hidden=true;};
   $('qcard').querySelectorAll('.ch').forEach(b=>b.addEventListener('click',()=>answer(+b.dataset.i)));
 }
@@ -1081,8 +1183,24 @@ function makeQ(w, t, avoid) {
 let Q = [], qi = 0, results = [], setMeta = null;
 function start() {
   const ws = buildSet(); if (!ws.length) return;
-  Q = ws.map(w => ({ ...(basic ? makeBasic(w,!isNew(w) && W(w).b%2===1) : makeQ(w,S.t)), review: !isNew(w) }));
-  qi = 0; results = []; setMeta = { at: Date.now(), missed: [] };
+  // 出題範囲に20語ないときも範囲を守り、基礎編は「意味」と「言葉」を交互に出す。
+  Q=[];
+  const previous = new Map();
+  while(Q.length<SET_SIZE){
+    const round=Q.length ? shuffle(ws) : ws;
+    if(round.length>1 && Q.length && round[0]===Q[Q.length-1].w) {
+      [round[0],round[1]]=[round[1],round[0]];
+    }
+    for(const w of round){
+      const last=previous.get(w), repeat=!!last;
+      const reverse=repeat ? last.t==='mean' : !isNew(w)&&W(w).b%2===1;
+      const q=basic ? makeBasic(w,reverse) : makeQ(w,S.t,last?.t);
+      Q.push({...q,review:repeat||!isNew(w),repeat});
+      previous.set(w,q);
+      if(Q.length===SET_SIZE)break;
+    }
+  }
+  qi=0; results=[]; setMeta={at:Date.now(),missed:[]};
   show('quiz'); render();
 }
 function show(id) {
@@ -1113,17 +1231,23 @@ function render() {
   $('qcard').querySelectorAll('.ch').forEach(b => b.addEventListener('click', () => answer(+b.dataset.i)));
 }
 function record(q, ok) {
-  const w = q.w, k = keyOf(w), t = TODAY(), dk = dayKey(t);
-  const op = { kind: 'ans', at: stamp(), day: dk, w: k, p: w.p, t: q.t, ok, retry: !!q.retry };
-  if (!q.retry) {   // the in-set retry is logged but doesn't move the schedule
-    const s = { b: 0, due: dk, n: 0, ok: 0, miss: 0, ...(state.words[k] || {}) };
-    s.n++; s.last = op.at;
-    if (ok) { s.ok++; s.b = Math.min(s.b + 1, INTERVAL.length - 1); s.due = dayKey(t + INTERVAL[s.b]); }
-    else { s.b = 0; s.due = dk; s.miss = (s.miss || 0) + 1; }
-    state.words[k] = s; op.s = s;
-    const d = state.days[dk] || (state.days[dk] = { n: 0, ok: 0 });
-    d.n++; if (ok) d.ok++;
+  const w=q.w,k=keyOf(w),t=TODAY(),dk=dayKey(t);
+  const op={kind:'ans',at:stamp(),day:dk,w:k,p:w.p,t:q.t,ok,retry:false};
+  const s={b:0,due:dk,n:0,ok:0,miss:0,...(state.words[k]||{})};
+  s.n++; s.last=op.at;
+  // 全20問を得点に含める。同じセットでの再出題は定着段階を余分に進めない。
+  if(ok){
+    s.ok++;
+    if(!q.repeat){
+      s.b=Math.min(s.b+1,INTERVAL.length-1);
+      s.due=dayKey(t+INTERVAL[s.b]);
+    }
+  }else{
+    s.b=0; s.due=dk; s.miss=(s.miss||0)+1;
   }
+  state.words[k]=s; op.s=s;
+  const d=state.days[dk]||(state.days[dk]={n:0,ok:0});
+  d.n++;if(ok)d.ok++;
   push(op);
 }
 function answer(i) {
@@ -1132,10 +1256,12 @@ function answer(i) {
   if(w.id&&!q.retry)$('hintBtn').hidden=true;
   results.push(ok);
   record(q, ok);
-  if (!ok && !q.retry) {
-    setMeta.missed.push(keyOf(w));
-    const at = Math.min(Q.length, qi + 4);  // ask again a few questions later, in another form
-    Q.splice(at, 0, { ...(w.id ? makeBasic(w,q.t!=='word') : makeQ(w, 'mix', q.t)), retry: true });
+  let retryLater=false;
+  if(!ok){
+    const key=keyOf(w);
+    if(!setMeta.missed.includes(key))setMeta.missed.push(key);
+    const next=Q.find((x,j)=>j>qi && x.w===w);
+    if(next){next.retry=true;retryLater=true;}
   }
   $('qcard').querySelectorAll('.ch').forEach((b, j) => {
     b.disabled = true;
@@ -1144,7 +1270,7 @@ function answer(i) {
   if (q.t === 'sen') $('blank').innerHTML = rb(q.ans);
   $('fb').innerHTML = `<div class="fb ${ok ? 'ok' : 'ng'}">
       <div class="head">${ok ? 'ナイスショット！' : 'おしい！'}</div>
-      ${!ok && !q.retry ? '<div class="again">この言葉は、このあともう一度出るよ</div>' : ''}
+      ${!ok ? '<div class="again">'+(retryLater?'このあと、もう一度チャレンジ！':'ふくしゅうに入れたよ。')+'</div>' : ''}
       <dl>
         <dt>言葉</dt><dd><b>${rb(w.w)}</b></dd>
         <dt>意味</dt><dd>${rb(w.m)}</dd>
@@ -1159,13 +1285,12 @@ function answer(i) {
   $('fb').scrollIntoView({ behavior: 'smooth', block: 'nearest' });
 }
 function finish() {
-  const main = Q.map((q, i) => [q, results[i]]).filter(([q]) => !q.retry);
-  const ok = main.filter(([, r]) => r).length, n = main.length, r = ok / n;
+  const ok=results.filter(Boolean).length, n=results.length, r=ok/n;
   const set = { kind: 'set', at: stamp(new Date(setMeta.at)), day: dayKey(TODAY()), mode: basic ? 'base'+lv : S.t, n, ok, missed: setMeta.missed };
   state.sets = (state.sets || []).concat([{ at: set.at, mode: set.mode, n, ok, missed: set.missed }]).slice(-40);
   push(set);
   $('rScore').innerHTML = `${ok}<small> / ${n}</small>`;
-  $('rVerdict').textContent = r === 1 ? 'パーフェクト！ラブゲームで勝ち！' : r >= .8 ? 'すばらしい！このセットはきみのもの' : r >= .6 ? 'いいラリー！あと少しでセットが取れる' : 'まちがえた言葉は、また明日も出てくるよ';
+  $('rVerdict').textContent = r === 1 ? 'パーフェクト！ラブゲームで勝ち！' : r >= .8 ? 'すばらしい！このセットはきみのもの' : r >= .6 ? 'いいラリー！あと少しでセットが取れる' : 'まちがえた言葉を、もう一度見てみよう';
   const miss = setMeta.missed.map(k => BYW.get(k)).filter(Boolean);
   $('rMissBox').hidden = miss.length === 0;
   $('rMiss').innerHTML = miss.map(w => `<li><span class="pg">${bookLabel(w)}</span><b>${rb(w.w)}</b><div class="mm">${rb(w.m)}</div></li>`).join('');
@@ -1184,7 +1309,7 @@ function renderParent(){
   $('basicStats').hidden=!parentBasic;
   $('bookStats').hidden=parentBasic;
   if(parentBasic){
-    $('basicStats').innerHTML='<h2>レベル・テーマ別の進み具合</h2><div class="note">レベルを開くと、取り組んだ語と３回連続で正解した語を確認できます。</div>'+
+    $('basicStats').innerHTML='<h2>レベル・テーマ別の進み具合</h2><div class="note">レベルを開くと、取り組んだ語と出題された３セットで続けて正解した語を確認できます。</div>'+
     [1,2,3].map(n=>{
       const list=pool.filter(w=>w.lv===n);
       const stats=arr=>arr.filter(w=>!!W(w)).length+'/'+arr.length+'語 ・ 定着 '+arr.filter(w=>level(W(w))===3).length+'語';
