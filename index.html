@@ -1030,7 +1030,7 @@ function refreshHome(){
   const counts=[reviews?'ふくしゅう '+reviews+'語':'',f?'新しい言葉 '+f+'語':''].filter(Boolean);
   if(reviews+f && reviews+f<SET_SIZE)counts.push('くり返し '+(SET_SIZE-reviews-f)+'問');
   $('startNote').textContent=r+f?counts.join(' ・ '):note;
-  $('focusNote').textContent='おまかせ ・ １セット '+SET_SIZE+'問 ・ 全問４たく'+(basic?'　はじめての言葉は、意味とれい文を見よう。':'');
+  $('focusNote').textContent='おまかせ ・ １セット '+SET_SIZE+'問 ・ 全問４たく'+(basic?'　こまったら「ヒントを見る」でれい文を読もう。':'');
 }
 // 同じレベルの選択肢候補を、意味の重なりを避けて５語ずつまとめる。
 const choiceSets = [
@@ -1144,24 +1144,18 @@ function makeBasic(w,reverse=false){
   const wrong=shuffle(alternatives.get(w.id)).slice(0,3).map(x=>x[field]);
   return {w,t:reverse?'word':'mean',ans:w[field],opts:shuffle([w[field],...wrong])};
 }
-function study(q){
-  const w=q.w;
-  $('qcard').innerHTML='<div class="qtop"><span class="qtype">はじめての言葉</span><span class="note">'+bookLabel(w)+'</span></div>'+
-    '<div class="qword">'+rb(w.w)+'</div><div class="study"><small>意味</small>'+rb(w.m)+'</div>'+
-    '<div class="study"><small>れい文</small>'+exampleHTML(w)+'</div><button id="ready" class="next">おぼえたかな？　４たくにチャレンジ</button>';
-  $('ready').onclick=()=>{q.studied=true;render();};
-}
 function renderBasic(q){
-  if(!q.review&&!q.retry&&!q.studied){study(q);return;}
   const w=q.w, reverse=q.t==='word';
-  const hint='<div class="study" id="hint" '+(q.retry?'':'hidden')+'><small>ヒント ・ れい文</small>'+
-    (reverse?rb(w.s).replace('＿＿','（ ？ ）'):exampleHTML(w))+'</div>';
   $('qcard').innerHTML='<div class="qtop"><span class="qtype">'+(q.retry?'もういちど':q.review?'ふくしゅう':'４たく')+'</span><span class="note">'+bookLabel(w)+'</span></div>'+
     (reverse?'<div class="qsen">'+rb(w.m)+'</div><div class="qask">この意味の言葉はどれ？</div>':
     '<div class="qword">'+rb(w.w)+'</div><div class="qask">どんな意味かな？</div>')+
-    (q.retry?'':'<button id="hintBtn" class="link">ヒントを見る</button>')+hint+
+    '<button id="hintBtn" class="link" aria-controls="hint">ヒントを見る</button><div class="study" id="hint" hidden></div>'+
     '<div class="choices'+(reverse?' two':'')+'">'+q.opts.map((o,i)=>'<button class="ch" data-i="'+i+'"><span class="k">'+KANA[i]+'</span><span>'+rb(o)+'</span></button>').join('')+'</div><div id="fb"></div>';
-  if(!q.retry)$('hintBtn').onclick=()=>{$('hint').hidden=false;$('hintBtn').hidden=true;};
+  $('hintBtn').onclick=()=>{
+    $('hint').innerHTML='<small>ヒント ・ れい文</small>'+(reverse?rb(w.s).replace('＿＿','（ ？ ）'):exampleHTML(w));
+    $('hint').hidden=false;
+    $('hintBtn').hidden=true;
+  };
   $('qcard').querySelectorAll('.ch').forEach(b=>b.addEventListener('click',()=>answer(+b.dataset.i)));
 }
 // ---- questions ----
@@ -1249,7 +1243,7 @@ function record(q, ok) {
 function answer(i) {
   const q=Q[qi]; if(!q||q.answered)return; q.answered=true;
   const w=q.w,ok=q.opts[i]===q.ans;
-  if(w.id&&!q.retry)$('hintBtn').hidden=true;
+  if(w.id){$('hintBtn').hidden=true;$('hint').hidden=true;}
   results.push(ok);
   record(q, ok);
   let retryLater=false;
